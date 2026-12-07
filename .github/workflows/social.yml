@@ -31,6 +31,7 @@ env:
   BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
   BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
   NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+  IG_COLLABORATOR: ${{ secrets.IG_COLLABORATOR }}
 
 jobs:
   announce:

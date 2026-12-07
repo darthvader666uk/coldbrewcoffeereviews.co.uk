@@ -6,6 +6,8 @@
 
 Credentials come from environment variables (GitHub secrets):
   META_PAGE_TOKEN, META_PAGE_ID, META_IG_ID, BSKY_HANDLE, BSKY_APP_PASSWORD, NTFY_TOPIC
+  IG_COLLABORATOR (optional): an Instagram username invited as a collaborator on each post. A secret,
+  so the personal account is never in the public repo or its logs.
 
 The repo is public, so its Action logs are too. Never print tokens, comment text or messages:
 logs only ever show counts and post links.
@@ -206,11 +208,19 @@ def post_instagram(p):
         return c['id']
 
     if len(imgs) == 1:
-        cid = container(image_url=imgs[0], caption=caption, alt_text=p['title'])
+        main = dict(image_url=imgs[0], caption=caption, alt_text=p['title'])
     else:   # carousel: caption on the parent only, alt text on each slide
         kids = [container(image_url=u, is_carousel_item='true', alt_text=f"{p['title']}, photo {i} of {len(imgs)}")
                 for i, u in enumerate(imgs, 1)]
-        cid = container(media_type='CAROUSEL', children=','.join(kids), caption=caption)
+        main = dict(media_type='CAROUSEL', children=','.join(kids), caption=caption)
+    collab = ENV('IG_COLLABORATOR')
+    try:   # the invite shows in that account's notifications: accepting puts the post on its grid too
+        cid = container(**main, **({'collaborators': json.dumps([collab.lstrip('@')])} if collab else {}))
+    except RuntimeError:
+        if not collab:
+            raise
+        print('  instagram: collaborator invite refused, posting without it')   # no detail: it could name the account
+        cid = container(**main)
     r = graph('POST', f'{ig}/media_publish', creation_id=cid)
     url = graph('GET', r['id'], fields='permalink').get('permalink')
     print('  instagram: posted', url)
