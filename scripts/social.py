@@ -26,6 +26,7 @@ SITE = 'https://www.lastshiftcoffee.co.uk'
 GRAPH = 'https://graph.facebook.com'
 BSKY = 'https://bsky.social/xrpc'
 HASHTAGS = '#coldbrew #coldbrewcoffee #coffeereview #icedcoffee #specialtycoffee #ukcoffee'
+DROPS_HASHTAGS = '#coffeedrops #newcoffee #specialtycoffee #ukcoffee #ukroasters #coffeebeans'
 DRY = '--dry-run' in sys.argv
 ENV = os.environ.get
 
@@ -182,19 +183,21 @@ def post_facebook(p):
     return url
 
 
-def social_images(p):
+def social_images(p, key='social'):
     """Social slides: every JPEG in the post's `social:` folder (4:5, 1080x1350), else the main image."""
-    d = p.get('social', '').strip('/')
+    d = p.get(key, '').strip('/')
     files = sorted(f for f in os.listdir(d) if f.lower().endswith(('.jpg', '.jpeg'))) if d and os.path.isdir(d) else []
     return [f'{SITE}/{d}/{f}' for f in files][:20] or [p['image_url']]
 
 
 def post_instagram(p):
-    imgs = social_images(p)
+    drops = p.get('method') == 'Coffee Drops'
+    imgs = social_images(p, 'instagram_slides' if drops else 'social')   # roundup slides are for Instagram only
     if not all(u.lower().endswith(('.jpg', '.jpeg')) for u in imgs):
         return print('  instagram: skipped, Instagram only accepts JPEG and the main image is', imgs[0].rsplit('.', 1)[-1])
-    caption = (f"{p['lead']}: {p['title']}\n\n{p.get('description', '')}\n\n{beans(p.get('rating'))}\n\n"
-               f"Full review at lastshiftcoffee.co.uk\n\n{HASHTAGS}")
+    caption = '\n\n'.join(x for x in (
+        f"{p['lead']}: {p['title']}", p.get('description', ''), beans(p.get('rating')),
+        f"Full {'list' if drops else 'review'} at lastshiftcoffee.co.uk", DROPS_HASHTAGS if drops else HASHTAGS) if x)
     if DRY:
         return print(f'  instagram (dry run, {len(imgs)} image(s)):', caption.replace('\n', ' | ')[:200])
     ig = ENV('META_IG_ID')
@@ -244,14 +247,17 @@ def announce(files, archive=False):
         p = front_matter(f)
         p['lead'] = f'From the archive ({os.path.basename(f)[:4]})' if archive else 'New review'
         drops = p.get('method') == 'Coffee Drops'
-        if drops:   # weekly roundup: no Instagram, its only image is a roaster's product photo
+        if drops:   # weekly roundup: Instagram gets the slides from drops_card.py, and is skipped if there are none
             p['lead'], p['title'] = "This week's coffee drops", p['title'].removeprefix('Coffee Drops: ')
         print('Announcing', p['url'])
         if not DRY and not wait_until_live(p['url']):
             failed.append(f'{f}: page never went live')
             continue
         links = {}
-        for name, fn in [('bluesky', post_bluesky), ('facebook', post_facebook), ('instagram', post_instagram)][:2 if drops else 3]:
+        for name, fn in [('bluesky', post_bluesky), ('facebook', post_facebook), ('instagram', post_instagram)]:
+            if drops and p.get(f'{name}_post'):   # a re-run only fills in what's missing
+                print(f'  {name}: already shared')
+                continue
             try:
                 links[name] = fn(p)
             except Exception as e:
